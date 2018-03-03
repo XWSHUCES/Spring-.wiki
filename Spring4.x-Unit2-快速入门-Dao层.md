@@ -64,12 +64,55 @@
         }
     
     }
-    
 
-- getMatchCount():根据用户名和密码获取匹配的用户数。等于1表示用户名/密码正确；等于0表示用户名或密码错误（这是最简单的用户身份认证方法，在实际应用中需要采用诸多密码加密等安全策略）
-- findUserByUserName():根据用户名获取User对象。
-- updateLoginInfo():更新用户积分、最后登录及IP  
-###   @Repository
+## LoginLogDao
+
+    package com.smart.dao;
+    
+    import com.smart.domain.LoginLog;
+    import org.springframework.beans.factory.annotation.Autowired;
+    import org.springframework.jdbc.core.JdbcTemplate;
+    import org.springframework.stereotype.Repository;
+    
+    @Repository
+    public class LoginLogDao
+    {
+        private JdbcTemplate jdbcTemplate;
+    
+        //保存日志的sql
+        private final static String INSERT_LOGIN_LOG_SQL = "INSERT INTO " +
+                "t_login_log(user_id,ip,login_datetime) VALUES(?,?,?)";
+    
+        public void insertLoginLog(LoginLog loginLog){
+            Object[] args = { loginLog.getUserId(),loginLog.getIp(),loginLog.getLoginDate() };
+            jdbcTemplate.update(INSERT_LOGIN_LOG_SQL,args);
+        }
+    
+        @Autowired
+        public void setJdbcTemplate(JdbcTemplate jdbcTemplate)
+        {
+            this.jdbcTemplate = jdbcTemplate;
+        }
+    }
+    
+传统的	JDBC API 大底层，即使用户执行一条简单的数据查询操作，都必须执行如下过程：获取连接、创建Statement、执行数据操作、获取结果、关闭Statement、关闭结果集、关闭连接。除此之外，还需要进行异常处理工作，如果使用传统的JDBC API进行数据访问，则可能会产生单调乏味的重复性代码。
+
+Spring JDBC 对传统的 Spring JDBC API 进行了薄层封装，将样式的代码和那些必不可少的的代码进行分离，用户只需要编写哪些必不可少的代码，剩余哪些单调乏味的代码直接交给Spring JDBC 框架处理。简单来说，Spring JDBC通过一个，模板类org.spring.framwork.jdbc.core.JdbcTemplate封装了样板的代码，用户通过，模板类就可以轻松完成大部分数据大部分数据访问工作。
+
+- getMatchCount(): 根据用户名和密码获取匹配的用户数。等于1表示用户名/密码正确；等于0表示用户名或密码错误（这是最简单的用户身份认证方法，在实际应用中需要采用诸多密码加密等安全策略）。  
+  我们仅提供了一个查询SQL语句MATCH_COUNT_SQL，直接调用模板的queryForInt()方法就可以获取查询，用户不用担心获取连接，关闭连接，异常处理等繁琐的事务。
+- findUserByUserName(): 根据用户名获取User对象。、
+  我使用了JdbcTemplate#query()方法，该方法签名为query(String sql,Object[] args,RowCallbackHandler rch),它有3个入参。  
+  sqlStr：查询的SQL语句，允许使用带“？”的参数占位符。  
+  args：SQL语句中占位符对应的参数数组。  
+  RowCallbackHandler：查询结果的处理回调接口，该回调接口有一个方法processRow(ResultSet rs),负责将ResultSet装载到类似于领域对象的对象实例中。在此代码中，我通过匿名内部类的方式定义了一个RowCallbackHandler回调接口实例，将ResultSet()转换为User对象。
+- updateLoginInfo(): 更新用户积分、最后登录及IP  。  
+  通过JdbcTemplate#update(String sql,Object[])进行数据的更新操作。
+- insertLoginLog() 接口的方法与UserDao相似，其实现类也通过Jdbc Template#update（String sql,Object[] args)方法完成登录日志的插入操作。
+  
+
+### @Repository
+
 在spring 2.5后，可以使用注解的方式定义Bean。较XML配置方式，注解的方式简单性非常明显。
 
 这里使用了一个@Repository定义了一个Dao Bean。
@@ -99,3 +142,75 @@ Spring 2.5 在 @Repository的基础上增加了功能类似的额外三个注解
 - @Constroller 通常作用在控制层，但是目前该功能与 @Component 相同。
 
 通过在类上使用 @Repository、@Component、@Service 和 @Constroller 注解，Spring会自动创建相应的 BeanDefinition 对象，并注册到 ApplicationContext 中。这些类就成了 Spring受管组件。这三个注解除了作用于不同软件层次的类，其使用方式与 @Repository 是完全相同的。
+
+### @Autowired
+
+@Autowired是一种函数，可以对成员变量、方法和构造函数进行标注，来完成自动装配的工作，@Autowired标注可以放在成员变量上，也可以放在成员变量的set方法上。
+
+这里必须明确：@Autowired是根据类型进行自动装配的，如果需要按名称进行装配，则需要配合@Qualifier1() 使用；
+
+UserRepository.java
+
+    1 package com.proc.bean.repository;
+    2 
+    3 public interface UserRepository {
+    4     
+    5     void save();
+    6 }
+
+这里定义了一个UserRepository接口，其中定义了一个save方法
+
+UserRepositoryImps.java
+
+     1 package com.proc.bean.repository;
+     2 
+     3 import org.springframework.stereotype.Repository;
+     4 
+     5 @Repository("userRepository")
+     6 public class UserRepositoryImps implements UserRepository{
+     7 
+     8     @Override
+     9     public void save() {
+    10         System.out.println("UserRepositoryImps save");
+    11     }
+    12 }
+
+定义一个UserRepository接口的实现类，并实现save方法，在这里指定了该bean在IoC中标识符名称为userRepository
+
+UserService.java
+
+     1 package com.proc.bean.service;
+     2 
+     3 import org.springframework.beans.factory.annotation.Autowired;
+     4 import org.springframework.stereotype.Service;
+     5 
+     6 import com.proc.bean.repository.UserRepository;
+     7 
+     8 @Service
+     9 public class UserService {
+    10 
+    11     @Autowired
+    12     private UserRepository userRepository;
+    13     
+    14     public void save(){
+    15         userRepository.save();
+    16     }
+    17 }
+
+这里需要一个UserRepository类型的属性，通过@Autowired自动装配方式，从IoC容器中去查找到，并返回给该属性
+
+那么使用@Autowired的原理是什么？
+
+　　其实在启动spring IoC时，容器自动装载了一个AutowiredAnnotationBeanPostProcessor后置处理器，当容器扫描到@Autowied、@Resource或@Inject时，就会在IoC容器自动查找需要的bean，并装配给该对象的属性
+
+注意事项：
+
+在使用@Autowired时，首先在容器中查询对应类型的bean
+
+　　　　如果查询结果刚好为一个，就将该bean装配给@Autowired指定的数据
+
+　　　　如果查询的结果不止一个，那么@Autowired会根据名称来查找。
+
+　　　　如果查询的结果为空，那么会抛出异常。解决方法时，使用required=false
+
+
