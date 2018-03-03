@@ -212,5 +212,47 @@ UserService.java
 　　　　如果查询的结果不止一个，那么@Autowired会根据名称来查找。
 
 　　　　如果查询的结果为空，那么会抛出异常。解决方法时，使用required=false
+### 在Spring 中装配DAO
+
+在编写DAO接口的实现类时，大家也许会有疑问：在以上两个DAO实现类中没有打开/释放Connection的代码，Dao类究竟如何实现访问数据库的能？
+
+前面说过，样板式的操作都被JdbcTemplate 封装起来了，JdbcTemplate本身需要一个DataSource，这样它就可以根据需要从DataSource中获取或者返回连接。UserDao与LoginLog都提供了一个带@Autowried注解的Jdbc Template 变量，所以我们必须先声明一个数据源，然后定义一个JdbcTemplate Bean ，通过Spring 的容器的上下文自动绑定机制进行Bean的注入。  
+
+这里就需要在src/resources（在Maven工程中，资源文件统一都放在resources文件夹中）目录下创建一个名为smart-context.xml的Spring配置文件：
+
+smart-context.xml
+
+    <?xml version="1.0" encoding="UTF-8"?>
+    <beans xmlns="http://www.springframework.org/schema/beans"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:p="http://www.springframework.org/schema/p"
+           xmlns:context="http://www.springframework.org/schema/c"
+           xsi:schemaLocation="http://www.springframework.org/schema/beans
+           http://www.springframework.org/schema/beans/spring-beans.xsd">
+    
+        <!--扫描类包，将标注Spring注解的类自动转化为Bean，同时完成Bean的注入-->
+        <!--使用Spring的<context:context-scan>扫描指定类包下的所有类-->
+        <context:context-scan base-package="com.smart.dao"/>
+    
+        <!--定义一个使用 DBCP实现的数据源-->
+        <!--使用Jakarta的DBCP开源数据源实现方案定义了一个数据源，数据驱动类为：com.mysql.jdbc.Driver
+        数据-->
+        <bean id="dataSource" class="org.apache.commons.dbcp.BasicDataSource"
+              p:driverClassName="com.mysql.jdbc.Driver"
+              p:url="jdbc:mysql://localhost:3306/sampledb"
+              p:username="root"
+              p:password="root"/>
+        <!--定义JDBC模板Bean-->
+        <!--配置了JdbcTemplate Bean 将dataSource注入JdbcTemplate中，
+        而这个JdbcTemplate Bean 将通过@Autowired自动注入LoginLog 和 UserDao 的Bean中-->
+        <bean id="jdbcTemplate" class="org.springframework.jdbc.core.JdbcTemplate"
+              p:dataSource-ref="dataSource"/>
+    
+    
+    </beans>
+
+- 使用Spring 的< context:component-scan  >扫描指定类包下的所有类，这样在类中定义的Spring注解（如@Repository、@Autowired等）才能使用。
+- 使用Jakarta 的 DBCP开源数据实现方案定义了一个数据源，数据库驱动类为com.mysql.jdbc.Driver。
+- 配置了JdbcTemplate Bean ，将其声明的dataSource注入JdbcTemplate中，而这个JdbcTemplate Bean 将通过@Autowired自动注入UserDao与LoginLog的Bean中。  
 
 
